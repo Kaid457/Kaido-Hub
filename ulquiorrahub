@@ -1,0 +1,6 @@
+Config = {
+    namescript = "Ulquiorra Hub",
+    logoscript = "81026601870506",
+    tacgia = "by Apich"
+}
+loadstring(game:HttpGet("https://raw.githubusercontent.com/RimuraHub/MAP/main/AllMAP"))()
