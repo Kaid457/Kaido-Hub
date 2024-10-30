@@ -1,0 +1,6 @@
+Config = {
+    namescript = "Kaido Hub",--Tên Script
+    logoscript = "81026601870506",--ID Logo Script
+    tacgia = "Lam Dai"-- Tên Tác Giả
+}
+loadstring(game:HttpGet("https://raw.githubusercontent.com/RimuraHub/MAP/main/AllMAP"))()
