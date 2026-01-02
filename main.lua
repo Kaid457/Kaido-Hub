@@ -1,141 +1,101 @@
--- ========= SETTING =========
-_G.AutoFarm = true
-_G.MobName = "Bandit"
+-- ===== SAILOR PIECE VIP GỘP =====
+if getgenv().SP_VIP then return end
+getgenv().SP_VIP = true
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualUser = game:GetService("VirtualUser")
+local plr = Players.LocalPlayer
+
+-- ===== SETTING =====
+_G.AutoFarm = false
+_G.MobName = ""
 _G.Bring = true
-_G.BringDist = 50      -- 1 → 150
-_G.AttackDist = 8
+_G.BringDist = 60
+_G.MaxBring = 10
+_G.AttackDist = 7
 
--- ========= PLAYER =========
-local plr = game.Players.LocalPlayer
-local char = plr.Character or plr.CharacterAdded:Wait()
-local root = char:WaitForChild("HumanoidRootPart")
-
-plr.CharacterAdded:Connect(function(c)
+-- ===== CHARACTER SAFE =====
+local char, hum, root
+local function bind(c)
     char = c
+    hum = c:WaitForChild("Humanoid")
     root = c:WaitForChild("HumanoidRootPart")
-end)
+end
+bind(plr.Character or plr.CharacterAdded:Wait())
+plr.CharacterAdded:Connect(bind)
 
--- ========= UI =========
-local gui = Instance.new("ScreenGui",game.CoreGui)
-gui.Name = "SimpleFarmUI"
-
-local MainFrame = Instance.new("Frame",gui)
-MainFrame.Size = UDim2.new(0,220,0,260)
-MainFrame.Position = UDim2.new(0.5,-110,0.5,-130)
-MainFrame.BackgroundColor3 = Color3.fromRGB(25,25,25)
-MainFrame.Active = true
-MainFrame.Draggable = true
-
-local function mkBtn(txt,y,cb)
-    local b = Instance.new("TextButton",MainFrame)
-    b.Size = UDim2.new(1,-20,0,30)
-    b.Position = UDim2.new(0,10,0,y)
-    b.Text = txt
-    b.BackgroundColor3 = Color3.fromRGB(40,40,40)
-    b.TextColor3 = Color3.new(1,1,1)
-    b.MouseButton1Click:Connect(cb)
+-- ===== UTIL =====
+local function getHRP(m)
+    return m:FindFirstChild("HumanoidRootPart")
+        or m:FindFirstChild("Root")
+        or m.PrimaryPart
 end
 
-local function mkBox(ph,y,cb)
-    local t = Instance.new("TextBox",MainFrame)
-    t.Size = UDim2.new(1,-20,0,30)
-    t.Position = UDim2.new(0,10,0,y)
-    t.PlaceholderText = ph
-    t.Text = ""
-    t.BackgroundColor3 = Color3.fromRGB(40,40,40)
-    t.TextColor3 = Color3.new(1,1,1)
-    t.FocusLost:Connect(function() cb(t.Text) end)
-end
-
-local function mkSlider(text,y,min,max,val,cb)
-    local l = Instance.new("TextLabel",MainFrame)
-    l.Size = UDim2.new(1,-20,0,20)
-    l.Position = UDim2.new(0,10,0,y)
-    l.Text = text..": "..val
-    l.TextColor3 = Color3.new(1,1,1)
-    l.BackgroundTransparency = 1
-
-    local s = Instance.new("TextButton",MainFrame)
-    s.Size = UDim2.new(1,-20,0,20)
-    s.Position = UDim2.new(0,10,0,y+20)
-    s.Text = "◀ ▶"
-    s.BackgroundColor3 = Color3.fromRGB(40,40,40)
-    s.TextColor3 = Color3.new(1,1,1)
-
-    s.MouseButton1Click:Connect(function()
-        val = val + 5
-        if val > max then val = min end
-        l.Text = text..": "..val
-        cb(val)
-    end)
-end
-
-mkBtn("Auto Farm",10,function() _G.AutoFarm = not _G.AutoFarm end)
-mkBtn("Bring Mob",50,function() _G.Bring = not _G.Bring end)
-mkBox("Mob Name (Bandit)",90,function(t) if t~="" then _G.MobName=t end end)
-mkSlider("Bring Dist",130,1,150,_G.BringDist,function(v) _G.BringDist=v end)
-mkSlider("Attack Dist",180,4,15,_G.AttackDist,function(v) _G.AttackDist=v end)
-
--- ========= MENU TOGGLE =========
-local UIS = game:GetService("UserInputService")
-local menuOpen = true
-
-UIS.InputBegan:Connect(function(i,gp)
-    if gp then return end
-    if i.KeyCode == Enum.KeyCode.RightControl then
-        menuOpen = not menuOpen
-        MainFrame.Visible = menuOpen
-    end
-end)
-
--- ========= MOB CHECK =========
-local function ok(v)
-    if not v:IsA("Model") then return false end
-    if not v:FindFirstChild("HumanoidRootPart") then return false end
-    if not v:FindFirstChild("Humanoid") then return false end
-    if v.Humanoid.Health <= 0 then return false end
-
-    local n = v.Name:lower()
+local function isMob(m)
+    if not m:IsA("Model") then return false end
+    local h = m:FindFirstChildOfClass("Humanoid")
+    local r = getHRP(m)
+    if not h or not r or h.Health <= 0 then return false end
+    local n = m.Name:lower()
     if n:find("npc") or n:find("quest") or n:find("shop") then return false end
     if _G.MobName ~= "" and not n:find(_G.MobName:lower()) then return false end
     return true
 end
 
-local function getMob()
-    local near,dist = nil,math.huge
-    for _,v in pairs(workspace:GetChildren()) do
-        if ok(v) then
-            local d = (root.Position - v.HumanoidRootPart.Position).Magnitude
-            if d < dist then dist=d; near=v end
+local function nearestMob()
+    local best, dist = nil, math.huge
+    for _,v in pairs(workspace:GetDescendants()) do
+        if isMob(v) then
+            local d = (root.Position - getHRP(v).Position).Magnitude
+            if d < dist then
+                dist = d
+                best = v
+            end
         end
     end
-    return near
+    return best
 end
 
--- ========= FARM LOOP =========
+-- ===== FARM LOOP =====
 task.spawn(function()
-    local vu = game:GetService("VirtualUser")
     while task.wait(0.15) do
-        if not _G.AutoFarm or not root then continue end
-        local m = getMob()
-        if not m then continue end
+        if not _G.AutoFarm or not hum or hum.Health <= 0 then continue end
 
-        root.CFrame = m.HumanoidRootPart.CFrame * CFrame.new(0,0,_G.AttackDist)
+        local mob = nearestMob()
+        if not mob then continue end
+        local hrp = getHRP(mob)
+
+        root.CFrame = hrp.CFrame * CFrame.new(0,0,_G.AttackDist)
 
         if _G.Bring then
-            for _,v in pairs(workspace:GetChildren()) do
-                if ok(v) then
-                    local hrp = v.HumanoidRootPart
-                    if (root.Position - hrp.Position).Magnitude <= _G.BringDist then
-                        hrp.CanCollide = false
-                        hrp.CFrame = m.HumanoidRootPart.CFrame * CFrame.new(math.random(-3,3),0,math.random(-3,3))
+            local c = 0
+            for _,v in pairs(workspace:GetDescendants()) do
+                if c >= _G.MaxBring then break end
+                if isMob(v) then
+                    local h = getHRP(v)
+                    if (root.Position - h.Position).Magnitude <= _G.BringDist then
+                        h.CanCollide = false
+                        h.Anchored = false
+                        h.CFrame = hrp.CFrame * CFrame.new(math.random(-3,3),0,math.random(-3,3))
+                        c += 1
                     end
                 end
             end
         end
 
-        vu:Button1Down(Vector2.new(0,0),workspace.CurrentCamera.CFrame)
-        task.wait(0.05)
-        vu:Button1Up(Vector2.new(0,0),workspace.CurrentCamera.CFrame)
+        VirtualUser:Button1Down(Vector2.new(0,0),workspace.CurrentCamera.CFrame)
+        task.wait(0.03)
+        VirtualUser:Button1Up(Vector2.new(0,0),workspace.CurrentCamera.CFrame)
     end
 end)
+
+-- ===== TP NPC =====
+function TPNPC(name)
+    for _,v in pairs(workspace:GetDescendants()) do
+        if v:IsA("Model") and v.Name:lower():find(name:lower()) then
+            local h = getHRP(v)
+            if h then root.CFrame = h.CFrame * CFrame.new(0,0,3) break end
+        end
+    end
+end
